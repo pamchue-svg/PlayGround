@@ -26,12 +26,29 @@
     #portalMenu{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:520px;max-width:92vw;background:rgba(15,16,27,.94);border:3px solid #5d4c92;padding:18px;text-align:center;pointer-events:auto;display:none}.portalgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.portalcard{border:2px solid #3a3650;background:#242439;padding:12px 6px;cursor:pointer}.portalcard:hover{border-color:#fff}.portalcard.locked{opacity:.38}.portalcard .icon{font-size:32px}.portalcard b{display:block;margin-top:6px;font-size:13px}.portalcard small{color:#aaa4b8}
     #damageFlash{position:absolute;inset:0;background:#ff1d32;opacity:0;transition:opacity .12s}
     #message{position:absolute;left:50%;top:23%;transform:translateX(-50%);font-size:22px;font-weight:900;text-align:center;opacity:0;transition:.25s}
+    #mobileControls{display:none;position:absolute;inset:0;pointer-events:none}
+    #joystick{position:absolute;left:24px;bottom:30px;width:126px;height:126px;border-radius:50%;background:rgba(20,22,38,.42);border:3px solid rgba(255,255,255,.24);pointer-events:auto;touch-action:none}
+    #stick{position:absolute;left:38px;top:38px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.78);box-shadow:0 4px 12px #000}
+    #fire{position:absolute;right:28px;bottom:32px;width:92px;height:92px;border-radius:50%;border:4px solid rgba(255,255,255,.7);background:rgba(255,72,72,.68);font-size:13px;font-weight:900;color:#fff;pointer-events:auto;touch-action:none}
+    #weaponSwitch,#portalButton{position:absolute;right:28px;width:58px;height:58px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(30,32,52,.72);color:#fff;font-size:10px;font-weight:900;pointer-events:auto}
+    #weaponSwitch{bottom:138px}#portalButton{right:98px;bottom:34px}
+    #lookZone{position:absolute;right:0;top:70px;width:68%;height:65%;pointer-events:auto;touch-action:none}
+    @media (max-width:900px),(pointer:coarse){
+      h1{font-size:clamp(44px,15vw,82px)}.panel{width:92vw}.tip{display:none}
+      #start{font-size:20px;padding:16px 36px}
+      #mobileControls{display:block}#status{left:16px;bottom:168px}.bartrack{width:125px}
+      #ammo{right:18px;bottom:174px}#ammoCount{font-size:29px}#weaponName{font-size:11px}
+      #topbar{top:12px;left:14px}#worldName{font-size:14px}.world-sub{font-size:10px}
+      #bossbar{top:52px;width:78vw}#bossbarName{font-size:11px}
+      #portalMenu{padding:12px}#portalMenu h2{font-size:18px}.portalgrid{grid-template-columns:1fr;gap:6px}.portalcard{padding:7px}.portalcard .icon{font-size:20px}.portalcard b{display:inline;margin-left:8px}.portalcard small{display:block}
+    }
   </style>
 </head>
 <body>
-  <div id="menu"><div class="panel"><h1>PORTAL RIFT<span>WORLD BREAKER</span></h1><button id="start">ENTRAR</button><div class="tip">WASD · MOVER &nbsp;|&nbsp; MOUSE · MIRAR &nbsp;|&nbsp; CLIC · DISPARAR &nbsp;|&nbsp; 1/2 · ARMAS &nbsp;|&nbsp; E · PORTALES</div></div></div>
+  <div id="menu"><div class="panel"><h1>PORTAL RIFT<span>WORLD BREAKER</span></h1><button id="start">ENTRAR</button><div class="tip">Controles táctiles optimizados para móvil</div></div></div>
   <div id="hud" class="hidden">
     <div id="damageFlash"></div><div id="topbar"><div><div id="worldName">Mundo Central</div><div class="world-sub">PORTALES ABIERTOS: <span id="count">1 / 4</span></div></div></div>
+    <div id="mobileControls"><div id="lookZone"></div><div id="joystick"><div id="stick"></div></div><button id="fire">FUEGO</button><button id="weaponSwitch">ARMA</button><button id="portalButton">PORTAL</button></div>
     <div id="bossbar"><div id="bossbarName">LÍDER</div><div id="bossTrack"><div id="bossHealth"></div></div></div>
     <div id="crosshair"><div class="crosshairh"></div><div class="crosshairv"></div></div><div id="interact">E · ABRIR PORTALES</div><div id="message"></div>
     <div id="status"><div class="healthrow"><span class="heart">♥</span><div class="bartrack"><div class="barfill" id="healthFill"></div></div></div><div style="font-size:12px">COMPAÑERO: <span style="color:#ffe25a">✦ PULSO</span></div></div>
@@ -62,12 +79,28 @@ function init(){
  document.addEventListener('mousemove',e=>{if(document.pointerLockElement&&game&&!portalOpen){yaw-=e.movementX*.0022;pitch-=e.movementY*.0022;pitch=Math.max(-1.45,Math.min(1.45,pitch));}});
  document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Digit1')weapon=0;if(e.code==='Digit2')weapon=1;if(e.code==='KeyE')togglePortalMenu();});document.addEventListener('keyup',e=>keys[e.code]=false);
  document.addEventListener('mousedown',()=>{if(document.pointerLockElement&&game&&!portalOpen)shoot()});
+ setupTouchControls();
  document.querySelectorAll('.portalcard').forEach(c=>c.onclick=()=>{if(c.classList.contains('locked'))return;enterWorld(+c.dataset.world)});
  $('#start').onclick=()=>{menu.classList.add('hidden');hud.classList.remove('hidden');game=true;renderer.domElement.requestPointerLock();};
  document.addEventListener('pointerlockchange',()=>{if(game&&!document.pointerLockElement&&!portalOpen){} });
  animate();
 }
 let weapon=0;
+let touchMove={x:0,y:0},joystickPointer=null,lookPointer=null,lookLast=null,firing=false;
+function setupTouchControls(){
+ const joystick=$('#joystick'),stick=$('#stick'),look=$('#lookZone'),fire=$('#fire');
+ joystick.addEventListener('pointerdown',e=>{joystickPointer=e.pointerId;joystick.setPointerCapture(e.pointerId);updateJoystick(e)});
+ joystick.addEventListener('pointermove',e=>{if(e.pointerId===joystickPointer)updateJoystick(e)});
+ joystick.addEventListener('pointerup',resetJoystick);joystick.addEventListener('pointercancel',resetJoystick);
+ function updateJoystick(e){let r=joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=r.width*.32;let len=Math.hypot(dx,dy)||1;if(len>max){dx=dx/len*max;dy=dy/len*max}stick.style.transform=`translate(${dx}px,${dy}px)`;touchMove.x=dx/max;touchMove.y=dy/max}
+ function resetJoystick(){touchMove.x=0;touchMove.y=0;stick.style.transform='translate(0,0)';joystickPointer=null}
+ look.addEventListener('pointerdown',e=>{lookPointer=e.pointerId;lookLast={x:e.clientX,y:e.clientY};look.setPointerCapture(e.pointerId)});
+ look.addEventListener('pointermove',e=>{if(e.pointerId!==lookPointer||!lookLast)return;let dx=e.clientX-lookLast.x,dy=e.clientY-lookLast.y;lookLast={x:e.clientX,y:e.clientY};yaw-=dx*.004;pitch-=dy*.004;pitch=Math.max(-1.45,Math.min(1.45,pitch))});
+ look.addEventListener('pointerup',()=>lookPointer=null);look.addEventListener('pointercancel',()=>lookPointer=null);
+ fire.addEventListener('pointerdown',e=>{e.preventPreventDefault?.();firing=true;shoot();fire.setPointerCapture(e.pointerId)});fire.addEventListener('pointerup',()=>firing=false);fire.addEventListener('pointercancel',()=>firing=false);
+ $('#weaponSwitch').addEventListener('click',()=>{weapon=weapon===0?1:0;$('#weaponName').textContent=weapon===0?'METRALLETORA':'ESCOPETA'});
+ $('#portalButton').addEventListener('click',()=>togglePortalMenu());
+}
 function clearWorld(){while(scene.children.length)scene.remove(scene.children[0]);scene.add(new THREE.HemisphereLight(0xbfdcff,0x344050,1.4));let sun=new THREE.DirectionalLight(0xfff1d2,1);sun.position.set(-30,50,-20);scene.add(sun);portals=[];boss=null}
 function mat(c){return new THREE.MeshLambertMaterial({color:c})}
 function box(x,y,z,w,h,d,c){let m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;scene.add(m);return m}
@@ -99,9 +132,9 @@ function shakeCamera(){camera.position.y-=.12;setTimeout(()=>camera.position.y+=
 function defeatBoss(){let id=world;won[id]=true;scene.remove(boss);boss=null;$('#bossbar').classList.remove('on');showMessage('¡LÍDER DERROTADO!<br><small>Portal de salida desbloqueado</small>');setTimeout(()=>enterWorld(0),2600)}
 function showMessage(t){let m=$('#message');m.innerHTML=t;m.style.opacity=1;setTimeout(()=>m.style.opacity=0,2200)}
 function togglePortalMenuFromObject(){if(world===0)togglePortalMenu()}
-function animate(){requestAnimationFrame(animate);if(game&&!portalOpen){updatePlayer();if(world!==0&&boss)updateBoss();if(companion)updateCompanion();}
+function animate(){requestAnimationFrame(animate);if(game&&!portalOpen){updatePlayer();if(firing)shoot();if(world!==0&&boss)updateBoss();if(companion)updateCompanion();}
  camera.rotation.set(pitch,yaw,0);renderer.render(scene,camera)}
-function updatePlayer(){let dir=new THREE.Vector3();if(keys.KeyW)dir.z-=1;if(keys.KeyS)dir.z+=1;if(keys.KeyA)dir.x-=1;if(keys.KeyD)dir.x+=1;if(dir.length){dir.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);camera.position.addScaledVector(dir,.13)}camera.position.y=2.2;
+function updatePlayer(){let dir=new THREE.Vector3();if(keys.KeyW)dir.z-=1;if(keys.KeyS)dir.z+=1;if(keys.KeyA)dir.x-=1;if(keys.KeyD)dir.x+=1;if(touchMove.x||touchMove.y){dir.x+=touchMove.x;dir.z+=touchMove.y}if(dir.length){dir.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);camera.position.addScaledVector(dir,.13)}camera.position.y=2.2;
  if(world===0){let near=false;portals.forEach(p=>{if(camera.position.distanceTo(new THREE.Vector3(p.x,2,-18))<5)near=true});$('#interact').style.opacity=near?1:0;if(near&&keys.KeyE)togglePortalMenu();}
 }
 function updateBoss(){boss.rotation.y+=.012;boss.position.y+=Math.sin(performance.now*.002)*.008;let p=new THREE.Vector3(camera.position.x,boss.position.y,camera.position.z);let d=boss.position.distanceTo(p);if(d<28&&Math.random()<.012){let dir=p.clone().sub(boss.position).normalize();spawnEnemyBolt(boss.position.clone().add(new THREE.Vector3(0,1,0)),dir)}if(d<4){health-=.8;updateHealth()}}
